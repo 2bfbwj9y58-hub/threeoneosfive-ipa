@@ -1,0 +1,7 @@
+node_modules/
+Pods/
+build/
+DerivedData/
+.dart_tool/
+xcuserdata/
+.DS_Store

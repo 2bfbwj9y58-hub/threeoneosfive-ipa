@@ -1,0 +1,60 @@
+name: Build TQD IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    # macOS runner of GitHub = Xcode + iOS SDK included (free for public repos)
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Build (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ThreeOneOSFive.xcodeproj \
+            -target 3105 \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            OBJROOT="$PWD/build/obj" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package TQD.ipa
+        run: |
+          set -euo pipefail
+          APP="$(find build -maxdepth 3 -type d -name '*.app' | head -n 1)"
+          echo "App bundle: $APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          echo "Bundle name: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "Payload/$(basename "$APP")/Info.plist" || true)"
+          zip -qry TQD-unsigned.ipa Payload
+          shasum -a 256 TQD-unsigned.ipa | tee TQD-unsigned.ipa.sha256
+          ls -lh TQD-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TQD-unsigned-ipa
+          path: |
+            TQD-unsigned.ipa
+            TQD-unsigned.ipa.sha256
+          retention-days: 30
